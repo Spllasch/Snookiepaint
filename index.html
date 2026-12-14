@@ -424,6 +424,10 @@ html.light #newsz .ncus input{background:#fff}
 #ttpad i{position:absolute;border:2px solid var(--acc);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
 #ttlog{font:13px/1.45 ui-monospace,Menlo,monospace;background:rgba(255,255,255,.06);border-radius:12px;padding:10px;max-height:34vh;overflow:auto;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
 #ttest .tr{display:flex;align-items:center;gap:8px;font-size:14px;flex-wrap:wrap}
+#ldov{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:var(--solid,#1f1f24);pointer-events:none}
+#ldov.show{display:flex}#ldov img{max-width:78vw;max-height:72vh;object-fit:contain;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.35);filter:saturate(.9);opacity:.92}
+#ldov span{position:absolute;bottom:14vh;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:9px 16px;border-radius:99px;background:rgba(20,20,26,.85);color:#fff;font-size:13px;font-weight:600}
+#ldov i{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:ldsp .8s linear infinite}@keyframes ldsp{to{transform:rotate(360deg)}}
 </style></head><body>
 <div id="top"><div class="isl glass">
 <button class="ib" id="gbtn" aria-label="Galerie"><span class="logo"></span></button>
@@ -1183,9 +1187,9 @@ window.__pl=()=>PL;
 view.onpointerdown=e=>{if(e.pointerType==='touch'&&CFG.palm&&!palmBy){const w=Math.max(e.width||0,e.height||0);if(w>(pts.size&&mode==='draw'?Math.max(CFG.palmW||34,drawW*1.6):(PL.h.length>=2&&w>Math.max(CFG.palmW||34,[...PL.h].sort((a,b)=>a-b)[PL.h.length>>1]*.85))?0:Math.max(CFG.palmW||34,34)))return;
   if(mode==='draw'&&drawId!==e.pointerId){
    if(drawW>12&&w>0&&w<drawW*.6){plAdd('h',drawW);const old=drawId;cancel();mode=null;pts.delete(old)}/* die erste Beruehrung war die Hand: Strich verwerfen, Stift uebernimmt */
-   else{if(!palmC&&(performance.now()-palmT<400||palmMv()<14))palmC={id:e.pointerId,ev:e,x:e.clientX,y:e.clientY,f0:(pts.get(drawId)||[0,0]).slice()};return}}}
+   else{if(!palmC&&(performance.now()-palmT<400||palmMv()<14))palmC={id:e.pointerId,ev:e,w,t0:performance.now(),x:e.clientX,y:e.clientY,f0:(pts.get(drawId)||[0,0]).slice()};return}}}
  if(!pts.size){palmT=performance.now();palmP=rel(e);drawW=Math.max(e.width||0,e.height||0)}closePops();view.setPointerCapture(e.pointerId);if(e.pointerType==='touch'&&(CFG.touch==='never'||(CFG.touch!=='always'&&penSeen)))return gDown(e);pts.set(e.pointerId,rel(e));if(e.pointerType==='pen')penSeen=true;
- if(pts.size>=2){clearTimeout(holdT);if(mode==='draw')cancel();if(mode==='sel')draft=null;if(xf)xf.d=null;if(!gest)gest={t:performance.now(),n:0,moved:false};gest.n=Math.max(gest.n,pts.size);mode='pinch';pinchStart();draw();return}
+ if(pts.size>=2){clearTimeout(holdT);if(mode==='draw')cancel();if(mode==='sel')draft=null;if(xf)xf.d=null;if(!gest)gest={t:performance.now(),n:0,moved:false};if(palmBy||performance.now()-palmT>200)gest.moved=true;/* kein Tipp-Befehl, wenn die zweite Beruehrung spaet kam (Hand) */gest.n=Math.max(gest.n,pts.size);mode='pinch';pinchStart();draw();return}
  gest=null;
  if(e.button===1||e.button===2||space||tool==='hand'){mode='pan';pin={x:e.clientX,y:e.clientY,ox,oy};return}
  const[x,y]=doc(e);
@@ -1200,8 +1204,10 @@ view.onpointerdown=e=>{if(e.pointerType==='touch'&&CFG.palm&&!palmBy){const w=Ma
 view.onpointerleave=()=>{hov=null;drawCursor()};
 let gdrag=-1;
 view.onpointermove=e=>{if(palmC&&e.pointerId===palmC.id){if(mode==='draw'&&Math.hypot(e.clientX-palmC.x,e.clientY-palmC.y)>12){const c=palmC,q=pts.get(drawId)||c.f0,fm=Math.hypot(q[0]-c.f0[0],q[1]-c.f0[1])>10,cm=Math.hypot(e.clientX-c.x,e.clientY-c.y);if(!fm&&cm<30)return;palmC=null;
-  if(fm&&palmMv()<40){palmBy=true;try{view.onpointerdown(c.ev)}finally{palmBy=false}}/* beide bewegen sich: Zoomen */
-  else if(!fm){plAdd('h',drawW);const old=drawId;cancel();mode=null;pts.delete(old);palmBy=true;try{view.onpointerdown(c.ev)}finally{palmBy=false}}/* erste Beruehrung liegt still = Hand, die neue ist der Stift */
+  const big=(a,b)=>a>0&&b>0&&a>b*1.6,pinchOK=!big(drawW,c.w)&&!big(c.w,drawW)&&(c.t0-palmT<250||Math.hypot(q[0]-c.f0[0],q[1]-c.f0[1])>25);
+  if(fm&&!pinchOK&&!big(drawW,c.w)&&!big(c.w,drawW)&&cm<120&&palmMv()<=25){palmC=c;return}/* noch unklar: weiter beobachten */
+  if(fm&&palmMv()<60&&pinchOK){palmBy=true;try{view.onpointerdown(c.ev)}finally{palmBy=false}}/* beide bewegen sich: Zoomen */
+  else if(!fm||big(drawW,c.w)){plAdd('h',drawW);const old=drawId;cancel();mode=null;pts.delete(old);palmBy=true;try{view.onpointerdown(c.ev)}finally{palmBy=false}}/* erste Beruehrung liegt still = Hand, die neue ist der Stift */
   else return}else return}if(gp.has(e.pointerId))return gMove(e);if(e.pointerType!=='touch'){hov=doc(e);drawCursor()}if(!pts.has(e.pointerId))return;pts.set(e.pointerId,rel(e));
  if(mode==='gp'){VP[gdrag]=doc(e);draw();return}
  if(mode==='draw'&&e.pointerId===drawId){if(hold0&&Math.hypot(e.clientX-hold0[0],e.clientY-hold0[1])>6){clearTimeout(holdT);hold0=null}
@@ -1210,14 +1216,17 @@ view.onpointermove=e=>{if(palmC&&e.pointerId===palmC.id){if(mode==='draw'&&Math.
  else if(mode==='xf')xfMove(e);
  else if(mode==='pinch'&&pts.size>=2)pinchMove(pts,pin,gest);
  else if(mode==='pan'){ox=pin.ox+e.clientX-pin.x;oy=pin.oy+e.clientY-pin.y;draw()}};
-view.onpointerup=view.onpointercancel=e=>{if(palmC&&e.pointerId===palmC.id){palmC=null;return}if(gp.has(e.pointerId))return gUp(e);if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
- if(mode==='draw'&&e.pointerId===drawId){clearTimeout(holdT);if(e.pointerType==='touch'&&CFG.palm&&!pts.size&&!palmC&&palmP){const q=rel(e);if(Math.hypot(q[0]-palmP[0],q[1]-palmP[1])>20&&performance.now()-palmT>150)plAdd('p',drawW)}end();mode=null}
+view.onpointerup=view.onpointercancel=e=>{if(palmC&&e.pointerId===palmC.id){const c=palmC;palmC=null;
+ /* zwei Finger kurz getippt (gleichzeitig, gleich gross, ohne Bewegung) = Tipp-Geste */
+ if(e.type==='pointerup'&&mode==='draw'&&performance.now()-c.t0<300&&c.t0-palmT<150&&palmMv()<10&&Math.hypot(e.clientX-c.x,e.clientY-c.y)<10&&!(c.w>0&&drawW>0&&(c.w>drawW*1.6||drawW>c.w*1.6))){clearTimeout(holdT);const old=drawId;cancel();mode=null;pts.delete(old);gAct(2)}return}if(gp.has(e.pointerId))return gUp(e);if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
+ if(mode==='draw'&&e.pointerId===drawId&&palmC&&e.type==='pointerup'&&performance.now()-palmT<350&&palmC.t0-palmT<150&&palmMv()<10&&!(palmC.w>0&&drawW>0&&(palmC.w>drawW*1.6||drawW>palmC.w*1.6))){clearTimeout(holdT);cancel();mode=null;palmC=null;gAct(2)}/* zwei Finger kurz getippt, erster zuerst losgelassen */
+ else if(mode==='draw'&&e.pointerId===drawId){clearTimeout(holdT);if(e.pointerType==='touch'&&CFG.palm&&!pts.size&&!palmC&&palmP){const q=rel(e);if(Math.hypot(q[0]-palmP[0],q[1]-palmP[1])>20&&performance.now()-palmT>150)plAdd('p',drawW)}end();mode=null}
  else if(mode==='sel'){selUp();mode=null}else if(mode==='gp')mode=null;else if(mode==='xf'){if(xf)xf.d=null;mode=null}
  if(!pts.size){if(gest&&!gest.moved&&performance.now()-gest.t<350){gAct(gest.n)}gest=null;mode=null}
  else if(mode==='pinch'&&pts.size===1)mode='wait'};
 view.oncontextmenu=e=>e.preventDefault();
 view.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=rel(e),p=toDoc(x,y);if(e.shiftKey)rot+=e.deltaY*.003;else{sc=zc(sc*Math.exp(-e.deltaY*.0015));toast(Math.round(sc*100)+' %')}place(p[0],p[1],x,y);draw();drawCursor()},{passive:false});
-let lastPT='mouse';view.addEventListener('pointerdown',e=>{lastPT=e.pointerType},true);view.ondblclick=()=>{if(lastPT!=='mouse')return;fit();draw()};
+let lastPT='mouse';view.addEventListener('pointerdown',e=>{lastPT=e.pointerType},true);view.ondblclick=()=>{if(lastPT!=='mouse'||navigator.maxTouchPoints>0)return;fit();draw()};
 const KEYS={b:'brush',e:'eraser',s:'smudge',g:'fill',i:'picker',l:'lasso',h:'hand',w:'wand'};
 addEventListener('keydown',e=>{const tg=e.target.tagName;if(tg==='TEXTAREA'||(tg==='INPUT'&&e.target.type==='text'))return;const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
  if(m&&k==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo()}else if(m&&k==='y'){e.preventDefault();doRedo()}
@@ -1459,9 +1468,17 @@ $('#vid').onclick=()=>{const c=$('#tlc');let mr;try{const t=['video/mp4','video/
  mr.start();$('#vid').hidden=true;$('#outt').textContent='Video wird aufgenommen …';play(mr)};
 
 // ---------- Galerie und Speichern ----------
-const idb=new Promise(res=>{try{const r=indexedDB.open('snookiepaint',1);r.onupgradeneeded=()=>r.result.createObjectStore('docs',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+const idb=new Promise(res=>{try{const r=indexedDB.open('snookiepaint',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('docs'))d.createObjectStore('docs',{keyPath:'id'});if(!d.objectStoreNames.contains('meta'))d.createObjectStore('meta',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
 const dbq=(m,f)=>idb.then(d=>d?new Promise((res,rej)=>{const t=d.transaction('docs',m),q=f(t.objectStore('docs'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error)}):null);
-let dbPut=o=>dbq('readwrite',s=>s.put(o)),dbAll=()=>dbq('readonly',s=>s.getAll()),dbGet=id=>dbq('readonly',s=>s.get(id)),dbDel=id=>dbq('readwrite',s=>s.delete(id));
+/* 'meta' = kleine Kopie (Name, Vorschau, Groesse) jedes Canvas, damit die Galerie sofort da ist */
+const metaOf=o=>({id:o.id,name:o.name,f:o.f,W:o.W,H:o.H,t:o.t,thumb:o.thumb,u:o.u,fresh:o.fresh});
+const dbq2=(m,f)=>idb.then(d=>d&&d.objectStoreNames.contains('meta')?new Promise((res,rej)=>{const t=d.transaction(['docs','meta'],m);let q;q=f(t.objectStore('docs'),t.objectStore('meta'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}):null);
+let dbPut=o=>dbq2('readwrite',(s,m)=>{m.put(metaOf(o));return s.put(o)}).then(r=>r===null?dbq('readwrite',s=>s.put(o)):r),dbAll=()=>dbq('readonly',s=>s.getAll()),dbGet=id=>dbq('readonly',s=>s.get(id)),dbDel=id=>dbq2('readwrite',(s,m)=>{m.delete(id);return s.delete(id)}).then(r=>r===null?dbq('readwrite',s=>s.delete(id)):r);
+let metaOK=false;
+const metaAll=async()=>{const d=await idb;if(!d||!d.objectStoreNames.contains('meta'))return dbAll();
+ if(!metaOK){const [nd,nm]=await Promise.all([dbq('readonly',s=>s.count()),dbq2('readonly',(s,m)=>m.count())]);
+  if(nd!==nm)await new Promise((res,rej)=>{const t=d.transaction(['docs','meta'],'readwrite'),m=t.objectStore('meta');m.clear();t.objectStore('docs').openCursor().onsuccess=e=>{const c=e.target.result;if(c){m.put(metaOf(c.value));c.continue()}};t.oncomplete=res;t.onerror=()=>rej(t.error)});metaOK=true}
+ return dbq2('readonly',(s,m)=>m.getAll())};
 const toBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
 let svT,saving=null;
 function changed(){clearTimeout(svT);svT=setTimeout(()=>{if(act){changed();return}saveDoc().catch(()=>toast('Speichern fehlgeschlagen'))},2500)}
@@ -1469,12 +1486,23 @@ async function saveDoc(){if(!docId||!layers.length)return;const k=300/Math.max(W
  for(const l of layers)if(l.dirty||!l.blob){l.dirty=false;l.blob=await toBlob(cont(l));l.mblob=l.mc?await toBlob(maskC(l)):null}
  await dbPut({fresh:!!window.docFresh,u:(window.__cloud&&window.__cloud.AU&&window.__cloud.AU.rec.id)||undefined,id:docId,name:docName,f:docFolder,au:anAudio||null,W,H,cur,t:Date.now(),thumb:th,frames,layers:layers.map(l=>({n:l.name,v:l.vis,o:l.op,m:l.mode,k:l.lock,a:l.alock,c:l.clip,b:l.blob,mb:l.mblob||null,g:l.g||'',go:l.gop??1,gm:l.gmo||'',fx:l.fx||null,aj:l.adj||null,vc:l.vec||null}))});try{localStorage.setItem('snookie-last',docId)}catch(e){}}
 async function saveNow(){clearTimeout(svT);try{await saveDoc()}catch(e){}}
-const loadImg=src=>new Promise(r=>{const im=new Image(),u=typeof src==='string'?src:URL.createObjectURL(src);im.onload=()=>r(im);im.onerror=()=>r(null);im.src=u});
+const loadImg=src=>new Promise(r=>{const im=new Image(),s=typeof src==='string',u=s?src:URL.createObjectURL(src);im.onload=()=>{if(!s)setTimeout(()=>URL.revokeObjectURL(u),0);r(im)};im.onerror=()=>{if(!s)URL.revokeObjectURL(u);r(null)};im.src=u});
+/* schnelles Dekodieren: mehrere Ebenen gleichzeitig, im Hintergrund-Thread (createImageBitmap) */
+const decImg=src=>src instanceof Blob&&window.createImageBitmap?createImageBitmap(src).catch(()=>loadImg(src)):loadImg(src);
+function decAll(list,n){const res=[],ps=list.map(()=>new Promise(r=>res.push(r)));let i=0;const run=async()=>{while(i<list.length){const k=i++;let v=null;try{v=list[k]?await decImg(list[k]):null}catch(e){}res[k](v)}};for(let k=0;k<n;k++)run();return ps}
 function reset(w,h){if(xf)xfEnd(false);if(txt)tclose(false);if(adj)adjEnd(false);if(gl&&G)layers.forEach(l=>{if(l.tex)gl.deleteTexture(l.tex);if(l.mtex)gl.deleteTexture(l.mtex)});W=w;H=h;VP=[[w/2,h*.4],[-w*.4,h*.4],[w*1.4,h*.4]];bufs();layers=[];cur=0;uid=0;undo=[];redo=[];setSel(null)}
 async function openDoc(o){reset(o.W|0||1200,o.H|0||1600);docId=o.id;docName=String(o.name||'Unbenannt');docFolder=typeof o.f==='string'?o.f:'';anAudio=o.au instanceof Blob?o.au:null;if(anAEl){anAEl.pause();anAEl=null}frames=Array.isArray(o.frames)?o.frames:[];
+ const big=(o.W|0)*(o.H|0)>9e6,srcs=[];for(const s of o.layers){srcs.push(s.b||s.d||null,s.mb||null)}const dp=decAll(srcs,big?2:4);let li=0;
  for(const s of o.layers){cur=layers.length-1;const l=addLayer(String(s.n||'Ebene'));Object.assign(l,{vis:s.v!==false,op:+s.o>=0?+s.o:1,mode:MODES.some(m=>m[0]===s.m)?s.m:'source-over',lock:!!s.k,alock:!!s.a,clip:!!s.c,g:typeof s.g==='string'?s.g.slice(0,40):'',gop:+s.go>=0&&+s.go<=1?+s.go:1,gmo:MODES.some(m=>m[0]===s.gm)?s.gm:'',fx:fxClean(s.fx),adj:adjClean(s.aj),vec:vecClean(s.vc)});
-  const src=s.b||s.d;if(src){const im=await loadImg(src);if(im)l.x.drawImage(im,0,0)}if(s.mb){addMask(l);const im=await loadImg(s.mb);if(im){l.mx.clearRect(0,0,W,H);l.mx.drawImage(im,0,0)}l.mblob=s.mb}if(s.b){l.blob=s.b;l.dirty=false}}
- cur=Math.min(Math.max(0,o.cur|0),layers.length-1);fit();draw();if(!o.t)changed();try{localStorage.setItem('snookie-last',docId)}catch(e){}}
+  const src=s.b||s.d;if(src){const im=await dp[li];if(im){l.x.drawImage(im,0,0);if(im.close)im.close()}}if(s.mb){addMask(l);const im=await dp[li+1];if(im){l.mx.clearRect(0,0,W,H);l.mx.drawImage(im,0,0);if(im.close)im.close()}l.mblob=s.mb}li+=2;if(s.b){l.blob=s.b;l.dirty=false}}
+ cur=Math.min(Math.max(0,o.cur|0),layers.length-1);fit();vRestore();draw();if(!o.t)changed();try{localStorage.setItem('snookie-last',docId)}catch(e){}}
+/* Ansicht (Zoom, Drehung, Position) pro Canvas merken: bleibt, bis man selbst zoomt */
+function vRestore(){try{const v=JSON.parse(localStorage.getItem('snookie-v-'+docId)||'null');if(!v||!(v.s>0))return;const r=view.getBoundingClientRect();if(!r.width)return;sc=zc(v.s);rot=v.r||0;place(v.x,v.y,r.width/2,r.height/2);vLast=''}catch(e){}}
+let vLast='';function vSave(){if(!docId)return;const r=view.getBoundingClientRect();if(!r.width)return;const p=toDoc(r.width/2,r.height/2),s=JSON.stringify({s:+sc.toFixed(4),r:+rot.toFixed(4),x:Math.round(p[0]),y:Math.round(p[1])});if(s===vLast)return;vLast=s;try{localStorage.setItem('snookie-v-'+docId,s)}catch(e){}}
+setInterval(vSave,1500);document.addEventListener('visibilitychange',()=>{if(document.hidden)vSave()});
+/* Lade-Vorschau: zeigt sofort das kleine Vorschaubild, bis alle Ebenen geladen sind */
+function ldShow(src){let d=$('#ldov');if(!d){d=document.createElement('div');d.id='ldov';d.innerHTML='<img alt=""><span><i></i>Öffne …</span>';document.body.appendChild(d)}const im=d.querySelector('img');im.hidden=!src;if(src)im.src=src;d.classList.add('show')}
+function ldHide(){const d=$('#ldov');if(d)d.classList.remove('show')}
 function newDoc(w,h){reset(w,h);window.docFresh=true;docId=newId();docFolder=GF;anAudio=null;if(anAEl){anAEl.pause();anAEl=null}docName='Canvas '+new Date().toLocaleDateString(LANG==='en'?'en-GB':'de-DE');addLayer('Hintergrund','#ffffff');addLayer();fit();draw();changed()}
 const AS=[['A1',594,841],['A2',420,594],['A3',297,420],['A4',210,297],['A5',148,210],['A6',105,148]];let dpi=+(localStorage.getItem('snookie-dpi')||150);
 function pxA(w,h){const M=MAXS();const k=Math.min(1,M/Math.round(h/25.4*dpi));return[Math.round(w/25.4*dpi*k),Math.round(h/25.4*dpi*k),k<1]}
@@ -1491,7 +1519,7 @@ const saveDF=a=>{try{localStorage.setItem('snookie-dfolders',JSON.stringify([...
 let gMode='',gDelArm=false,gTgt='';
 const fPar=f=>f.includes('/')?f.slice(0,f.lastIndexOf('/')):'',fBn=f=>f.slice(f.lastIndexOf('/')+1),fUnder=(f,p)=>!!p&&(f===p||f.startsWith(p+'/')),fPr=f=>f.split('/').join(' › '),fJoin=(a,b)=>a?(b?a+'/'+b:a):b;
 async function fRemap(fn){const all=(await dbAll().catch(()=>null))||[];for(const o of all){const f=typeof o.f==='string'?o.f:'',n=fn(f);if(n!==f){o.f=n;await dbPut(o)}}docFolder=fn(docFolder||'');saveDF(DF().map(fn).filter(Boolean))}
-async function gallery(){closePops();await saveNow();const all=((await dbAll().catch(()=>null))||[]).sort((a,b)=>b.t-a.t);
+async function gallery(ns){closePops();if(ns!==1){const p=saveNow();if(docId)p.then(()=>{if($('#gal').classList.contains('show'))gallery(1)})}const all=((await metaAll().catch(()=>dbAll().catch(()=>null)))||[]).sort((a,b)=>b.t-a.t);
  const fo0=[...DF(),...all.map(o=>o.f).filter(f=>typeof f==='string'&&f)],fo=[...new Set(fo0.flatMap(f=>{const r=[];let p=f;while(p){r.push(p);p=fPar(p)}return r}))].sort((a,b)=>a.localeCompare(b));if(GF&&!fo.includes(GF))GF='';gDelArm=false;
  $('#gbar').innerHTML=(GF?`<button class="b" data-g="back">${fPar(GF)?'‹ '+esc(fBn(fPar(GF))):'‹ Alle Canvas'}</button><b class="gfn">📁 ${esc(fPr(GF))}</b><button class="b" data-g="ren">Umbenennen</button><select class="b" data-g="mvf" aria-label="Ordner verschieben"><option value="__">Ordner verschieben nach …</option>${fPar(GF)?'<option value="">Hauptebene</option>':''}${fo.filter(f=>!fUnder(f,GF)&&f!==fPar(GF)).map(f=>`<option value="${esc(f)}">${esc(fPr(f))}</option>`).join('')}</select><button class="b" data-g="delf">Ordner löschen</button>`:'')+`<div class="gin" hidden><input type="text" id="gfin" maxlength="40" placeholder="Name des Ordners"><button class="b on" data-g="ok">OK</button><button class="b" data-g="cancel">Abbrechen</button></div>`;
  const card=o=>`<div class="card ${o.id===docId?'now':''}" data-id="${esc(o.id)}"><img src="${esc(o.thumb||'')}" alt="" data-a="open"><button class="more" data-a="more" aria-label="Mehr">⋯</button><div><b>${esc(o.name)}</b><small>${relT(o.t)} · ${o.W}×${o.H}</small><div class="row"><button class="b" data-a="dup">Duplizieren</button><button class="b" data-a="del">Löschen</button></div><select data-a="mv" aria-label="In Ordner verschieben"><option value="__">📁 In Ordner …</option><option value="">Kein Ordner</option>${fo.filter(f=>f!==(o.f||'')).map(f=>`<option value="${esc(f)}">${esc(fPr(f))}</option>`).join('')}</select></div></div>`;
@@ -1522,14 +1550,14 @@ $('#cards').onclick=async e=>{const fc=e.target.closest('.dfold');if(fc){const f
  if(fa.dataset.fa==='ren'){gMode='renf';gTgt=f;const row=$('#gbar .gin'),inp=$('#gfin');row.hidden=false;inp.value=fBn(f);setTimeout(()=>inp.focus(),40);return}
  if(fa.dataset.fa==='del'){if(!fa.dataset.arm){fa.dataset.arm=1;fa.textContent='Wirklich? Canvas bleiben erhalten';return}const P=fPar(f);await fRemap(x=>fUnder(x,f)?(x===f?P:fJoin(P,x.slice(f.length+1))):x);toast('Ordner gelöscht');return gallery()}
  return}const a=e.target.dataset.a,c=e.target.closest('.card');if(!a||!c)return;if(a==='mv')return;const id=c.dataset.id;
- if(a==='open'){if(id!==docId){const o=await dbGet(id);if(o)await openDoc(o)}hideGal()}
+ if(a==='open'){if(id!==docId){const im=c.querySelector('img');ldShow(im&&im.src);hideGal();try{const o=await dbGet(id);if(o)await openDoc(o)}finally{ldHide()}}else hideGal()}
  else if(a==='dup'){const o=await dbGet(id);if(o){o.id=newId();o.name+=' Kopie';o.t=Date.now();await dbPut(o);gallery()}}
  else if(a==='del'){if(delArm!==id){delArm=id;e.target.textContent='Wirklich?';return}delArm=null;await dbDel(id);if(id===docId)docId=null;gallery()}};
 $('#gbtn').onclick=gallery;$('#gback').onclick=hideGal;
 
 // ---------- Start ----------
 loadTS();hl();pals();$('#hex').value=color;
-let lastVS=null;new ResizeObserver(()=>{const r=view.getBoundingClientRect();if(!lastVS||!r.width||!lastVS[0])fit();else{ox+=(r.width-lastVS[0])/2;oy+=(r.height-lastVS[1])/2}lastVS=[r.width,r.height];resize();draw()}).observe(view);
+let lastVS=null;new ResizeObserver(()=>{const r=view.getBoundingClientRect();if(!r.width||!r.height)return;/* unsichtbar (z.B. Tab gewechselt): Zoom behalten */if(!lastVS)fit();else{ox+=(r.width-lastVS[0])/2;oy+=(r.height-lastVS[1])/2}lastVS=[r.width,r.height];resize();draw()}).observe(view);
 (async()=>{let all=[];try{all=(await dbAll())||[]}catch(e){}let last=null;try{last=localStorage.getItem('snookie-last')}catch(e){}
  let o=all.find(d=>d.id===last)||all.sort((a,b)=>b.t-a.t)[0];
  if(!o){let old=null;try{old=JSON.parse(localStorage.getItem('snookie-doc'))}catch(e){}
@@ -1627,7 +1655,7 @@ const tlUI=()=>{const b=$('#tlrec');b.lastChild.textContent=tlOn?'Aufnahme: an':
 $('#tlrec').onclick=()=>{tlOn=!tlOn;try{localStorage.setItem('snookie-tl',tlOn?'1':'0')}catch(e){}tlUI();toast(tlOn?'Speedpaint-Aufnahme ist an':'Speedpaint-Aufnahme ist aus. Spart Speicher.')};
 {let arm=0;$('#tldel').onclick=()=>{const b=$('#tldel');if(Date.now()-arm>3000){arm=Date.now();b.textContent='Wirklich löschen?';setTimeout(()=>b.textContent='Aufnahme löschen',3000);return}playing++;frames=[];tlPrev=null;changed();saveNow();out.classList.remove('show');toast('Aufnahme dieses Bildes gelöscht')}}
 async function memInfo(){try{if(!navigator.storage||!navigator.storage.estimate)return;const e=await navigator.storage.estimate(),mb=v=>v>1e9?(v/1e9).toFixed(1)+' GB':Math.round(v/1e6)+' MB';let el=$('#gmem');if(!el){el=document.createElement('small');el.id='gmem';$('#gal header h1').after(el)}el.textContent='Belegt: '+mb(e.usage||0)+(e.quota?' von '+mb(e.quota):'')}catch(e){}}
-{const g0=gallery;gallery=async function(){await g0();memInfo()}}$('#gbtn').onclick=()=>gallery();
+{const g0=gallery;gallery=async function(a){await g0(a);memInfo()}}$('#gbtn').onclick=()=>gallery();
 RX.push([/^Belegt: (.+?)( von (.+))?$/,(m,a,b,c)=>'Used: '+a+(c?' of '+c:'')]);
 
 function gAct(n){const a=n>=4?CFG.g4:n===3?CFG.g3:CFG.g2;if(a==='undo')doUndo();else if(a==='redo')doRedo();else if(a==='layers')togglePop('pl');else if(a==='brushes')togglePop('pb');else if(a==='color')togglePop('pc');else if(a==='gray')$('#vgray').click();else if(a==='fit')$('#vfit').click();else if(a==='quick'&&window.qwOpen)qwOpen()}
@@ -2099,9 +2127,11 @@ Object.assign(EN,{'Lässig':'Relaxed','Knien':'Kneeling','Kampf':'Fighting','Spi
  const DELK=()=>'snookie-del-'+me(),DL=()=>{try{return JSON.parse(localStorage.getItem(DELK()))||[]}catch(e){return[]}},DLs=a=>{try{localStorage.setItem(DELK(),JSON.stringify(a.slice(-500)))}catch(e){}};
  const online=()=>!!(srv()&&AU&&AU.rec.approved);
  // Paket: "SNK1" + Länge + JSON-Kopf + Binärteile
- async function pack(o){const parts=[],ref=b=>{parts.push(b);return{$b:parts.length-1,t:b.type||''}};
-  const c={...o,layers:(o.layers||[]).map(l=>({...l,b:l.b instanceof Blob?ref(l.b):l.b,mb:l.mb instanceof Blob?ref(l.mb):null})),frames:(o.frames||[]).map(f=>f&&f.b instanceof Blob?{...f,b:ref(f.b)}:f instanceof Blob?ref(f):f),au:o.au instanceof Blob?ref(o.au):null};
-  c.sizes=parts.map(p=>p.size);const h=new TextEncoder().encode(JSON.stringify(c)),len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,h.length);return new Blob([new TextEncoder().encode('SNK1'),len,h,...parts],{type:'application/octet-stream'})}
+ async function pack(o){const parts=[],soft=new Set(),ref=b=>{parts.push(b);return{$b:parts.length-1,t:b.type||''}},refF=b=>{soft.add(parts.length);return ref(b)};
+  const c={...o,layers:(o.layers||[]).map(l=>({...l,b:l.b instanceof Blob?ref(l.b):l.b,mb:l.mb instanceof Blob?ref(l.mb):null})),frames:(o.frames||[]).map(f=>f&&f.b instanceof Blob?{...f,b:refF(f.b)}:f instanceof Blob?refF(f):f),au:o.au instanceof Blob?ref(o.au):null};
+  /* iPad-Safari: Blobs aus der Geraete-Datenbank erst in echte Bytes umwandeln, sonst bricht der Upload ab */
+  for(let i=0;i<parts.length;i+=8)await Promise.all(parts.slice(i,i+8).map(async(p,k)=>{try{parts[i+k]=new Uint8Array(await p.arrayBuffer())}catch(e){if(soft.has(i+k))parts[i+k]=new Uint8Array(0);else throw e}}));
+  c.sizes=parts.map(p=>p.byteLength);const h=new TextEncoder().encode(JSON.stringify(c)),len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,h.length);return new Blob([new TextEncoder().encode('SNK1'),len,h,...parts],{type:'application/octet-stream'})}
  async function unpack(blob){const buf=await blob.arrayBuffer(),u=new Uint8Array(buf);if(new TextDecoder().decode(u.slice(0,4))!=='SNK1')throw new Error('format');const n=new DataView(buf).getUint32(4),c=JSON.parse(new TextDecoder().decode(u.slice(8,8+n)));
   const parts=[];let off=8+n;for(const s of c.sizes||[]){parts.push(buf.slice(off,off+s));off+=s}const get=r=>r&&typeof r.$b==='number'&&parts[r.$b]?new Blob([parts[r.$b]],{type:r.t||''}):null;
   c.layers=(c.layers||[]).map(l=>({...l,b:l.b&&l.b.$b!=null?get(l.b):l.b,mb:l.mb&&l.mb.$b!=null?get(l.mb):null}));c.frames=(c.frames||[]).map(f=>f&&f.$b!=null?get(f):f&&f.b&&f.b.$b!=null?{...f,b:get(f.b)}:f);c.au=c.au&&c.au.$b!=null?get(c.au):null;delete c.sizes;return c}
@@ -2111,17 +2141,21 @@ Object.assign(EN,{'Lässig':'Relaxed','Knien':'Kneeling','Kampf':'Fighting','Spi
  async function upload(o,rid){const fd=new FormData();fd.append('owner',me());fd.append('cid',o.id);fd.append('name',String(o.name||'').slice(0,200));fd.append('folder',String(o.f||'').slice(0,600));fd.append('t',String(o.t||Date.now()));fd.append('w',String(o.W||0));fd.append('h',String(o.H||0));
   fd.append('data',await pack(o),'canvas.snk');if(typeof o.thumb==='string'&&o.thumb.startsWith('data:'))fd.append('thumb',u2b(o.thumb),'thumb.jpg');
   const r=rid?await api('PATCH','/api/collections/canvases/records/'+rid,fd,{timeout:600000}):await api('POST','/api/collections/canvases/records',fd,{timeout:600000});return r}
- async function download(r){const ft=await api('POST','/api/files/token');const res=await fetch(srv()+'/api/files/canvases/'+r.id+'/'+encodeURIComponent(r.data)+'?token='+encodeURIComponent(ft.token));if(!res.ok)throw new Error('download '+res.status);const o=await unpack(await res.blob());o.u=me();return o}
+ let ftok=null;async function download(r){if(!ftok||Date.now()-ftok.at>60000)ftok={at:Date.now(),p:api('POST','/api/files/token').catch(e=>{ftok=null;throw e})};const ft=await ftok.p;const res=await fetch(srv()+'/api/files/canvases/'+r.id+'/'+encodeURIComponent(r.data)+'?token='+encodeURIComponent(ft.token));if(!res.ok)throw new Error('download '+res.status);const o=await unpack(await res.blob());o.u=me();return o}
  let syncing=null,lastSync=0;
  function cloudState(s,txt){const e=$('#gcloud');if(!e)return;e.dataset.s=s;e.textContent=txt||(s==='ok'?'☁ Synchronisiert':s==='busy'?'☁ Synchronisiere …':s==='offline'?'☁ Offline – wird später abgeglichen':s==='err'?'☁ Abgleich fehlgeschlagen':'');e.hidden=!s}
  async function syncAll(){if(!online())return;if(syncing)return syncing;syncing=(async()=>{cloudState('busy');let changed=false;
-  try{const rem=await remoteList(),R={};rem.forEach(r=>R[r.cid]=r);const sy=SY(),loc=((await dbAll().catch(()=>null))||[]).filter(mine),L={};loc.forEach(o=>L[o.id]=o);
+  try{const rem=await remoteList(),R={},jobs=[];rem.forEach(r=>R[r.cid]=r);const sy=SY(),loc=((await dbAll().catch(()=>null))||[]).filter(mine),L={};loc.forEach(o=>L[o.id]=o);
    // Löschungen hochschicken
    let dl=DL();for(const cid of dl.slice()){if(R[cid]){try{await api('DELETE','/api/collections/canvases/records/'+R[cid].id);delete R[cid]}catch(e){if(e.status!==404)continue}}dl=dl.filter(x=>x!==cid);delete sy[cid]}DLs(dl);
    for(const o of loc){if(!o.u){o.u=me();await dbPut(o)}const r=R[o.id],s=sy[o.id];
     if(!r){if(s&&!(o.t>s.t)){if(o.id!==docId){await dbDel0(o.id);changed=true}delete sy[o.id];continue}const x=await upload(o);sy[o.id]={rid:x.id,t:o.t};continue}
-    if((o.t||0)>(r.t||0)){const x=await upload(o,r.id);sy[o.id]={rid:x.id,t:o.t}}else if((r.t||0)>(o.t||0)&&o.id!==docId){const d=await download(r);await dbPut(d);sy[o.id]={rid:r.id,t:r.t};changed=true}else sy[o.id]={rid:r.id,t:r.t}}
-   for(const r of rem){if(L[r.cid]||!R[r.cid])continue;const d=await download(r);await dbPut(d);sy[r.cid]={rid:r.id,t:r.t};changed=true}
+    if((o.t||0)>(r.t||0)){const x=await upload(o,r.id);sy[o.id]={rid:x.id,t:o.t}}else if((r.t||0)>(o.t||0)&&o.id!==docId){jobs.push(r)}else sy[o.id]={rid:r.id,t:r.t}}
+   for(const r of rem){if(L[r.cid]||!R[r.cid])continue;jobs.push(r)}
+   /* Herunterladen: 3 gleichzeitig, neueste zuerst, jedes Bild erscheint sofort in der Galerie */
+   jobs.sort((a,b)=>(b.t||0)-(a.t||0));let gT=0;const gRef=()=>{if(!$('#gal').classList.contains('show'))return;clearTimeout(gT);gT=setTimeout(()=>gallery0(1),250)};
+   let ji=0,jerr=null;const worker=async()=>{while(ji<jobs.length&&!jerr){const r=jobs[ji++];try{const d=await download(r);await dbPut(d);sy[r.cid]={rid:r.id,t:r.t};changed=true;SYs(sy);gRef()}catch(e){jerr=e}}};
+   await Promise.all([worker(),worker(),worker()]);if(jerr)throw jerr;
    SYs(sy);await syncUD();lastSync=Date.now();cloudState('ok');if(changed&&$('#gal').classList.contains('show'))gallery0()}
   catch(e){console.warn('sync',e);if(e.status===401||e.status===403){refresh(false)}cloudState(e.name==='AbortError'||e instanceof TypeError?'offline':'err')}
   finally{syncing=null}})();return syncing}
@@ -2168,7 +2202,7 @@ Object.assign(EN,{'Lässig':'Relaxed','Knien':'Kneeling','Kampf':'Fighting','Spi
  let ms=null,st='',lastOk=0,pend=false;
  const lbl={none:'Nicht angemeldet',ok:'Gesichert',pend:'Ungesichert',busy:'Sichert …',err:'Fehler',offline:'Offline'};
  function draw(){const on=!!srv();b.hidden=!on;if(!on)return;let s=st;if(pend&&s!=='busy'&&s!=='err'&&s!=='offline')s='pend';if(ms===null&&!s)s='offline';if(!online()&&s!=='offline')s='none';b.dataset.s=s||'ok';b.querySelector('span').textContent=ms===null?'– ms':ms+' ms';b.querySelector('b').textContent=lbl[b.dataset.s]||''}
- async function ping(){if(!srv()||document.hidden)return;const t=performance.now();try{const r=await fetch(srv()+'/api/health',{cache:'no-store'});if(!r.ok)throw 0;ms=Math.round(performance.now()-t);if(st==='offline')st=''}catch(x){ms=null;st='offline'}draw()}
+ async function ping(){if(!srv()||document.hidden)return;const t=performance.now();try{const r=await fetch(srv()+'/api/health',{cache:'no-store'});if(!r.ok)throw 0;ms=Math.round(performance.now()-t);if(st==='offline'){st='';if(AU&&Date.now()-(window.__rtry||0)>60000){window.__rtry=Date.now();setTimeout(()=>syncAll(),200)}}}catch(x){ms=null;st='offline'}draw()}
  const _cs=cloudState;cloudState=function(s,txt){if(s==='ok'){lastOk=Date.now();pend=false}st=s||'';draw();return _cs.apply(this,arguments)};
  const _ss=syncSoon;syncSoon=function(){if(online()){pend=true;draw()}return _ss.apply(this,arguments)};
  b.onclick=()=>{const ago=lastOk?Math.round((Date.now()-lastOk)/1000):-1,t=ago<0?'noch nicht':ago<60?'vor '+ago+' s':'vor '+Math.round(ago/60)+' min';toast((ms===null?'Server nicht erreichbar':'Server: '+ms+' ms')+' · '+(AU?'Letzte Sicherung: '+t+(pend?' · Änderungen warten auf Sicherung':''):'nicht angemeldet'));ping()};
