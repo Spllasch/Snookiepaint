@@ -1162,7 +1162,13 @@ function gReset(){if(gp.size>=2)gpin=pinchFrom(gp);else if(gp.size===1){const[p]
 function gDown(e){gp.set(e.pointerId,rel(e));clearTimeout(holdT);clearTimeout(qlT);hold0=null;if(!gtap)gtap={t:performance.now(),n:0,moved:false};gtap.n=Math.max(gtap.n,gp.size);gReset()}
 function gMove(e){const p=rel(e);gp.set(e.pointerId,p);if(!gpin)return;clearTimeout(qlT);if(gp.size>=2&&gpin.d)pinchMove(gp,gpin,gtap);else if(gpin.one){const dx=p[0]-gpin.x,dy=p[1]-gpin.y;if(Math.hypot(dx,dy)>10&&gtap)gtap.moved=true;ox=gpin.ox+dx;oy=gpin.oy+dy;draw()}}
 function gUp(e){gp.delete(e.pointerId);if(!gp.size){if(gtap&&!gtap.moved&&mode!=='draw'&&performance.now()-gtap.t<350){gAct(gtap.n)}gtap=null}gReset()}
-let palmT=0,palmP=null;const palmMv=()=>{const q=pts.get(drawId);return q&&palmP?Math.hypot(q[0]-palmP[0],q[1]-palmP[1]):0};view.onpointerdown=e=>{if(e.pointerType==='touch'&&CFG.palm&&(Math.max(e.width||0,e.height||0)>34||(mode==='draw'&&drawId!==e.pointerId&&performance.now()-palmT>220&&palmMv()>14)))return;if(!pts.size){palmT=performance.now();palmP=rel(e)}closePops();view.setPointerCapture(e.pointerId);if(e.pointerType==='touch'&&(CFG.touch==='never'||(CFG.touch!=='always'&&penSeen)))return gDown(e);pts.set(e.pointerId,rel(e));if(e.pointerType==='pen')penSeen=true;
+let palmT=0,palmP=null,drawW=0,palmC=null,palmBy=false;const palmMv=()=>{const q=pts.get(drawId);return q&&palmP?Math.hypot(q[0]-palmP[0],q[1]-palmP[1]):0};
+window.__palm=()=>({palmC:!!palmC,drawW,mode});
+view.onpointerdown=e=>{if(e.pointerType==='touch'&&CFG.palm&&!palmBy){const w=Math.max(e.width||0,e.height||0);if(w>34)return;
+  if(mode==='draw'&&drawId!==e.pointerId){
+   if(drawW>12&&w>0&&w<drawW*.6){const old=drawId;cancel();mode=null;pts.delete(old)}/* die erste Beruehrung war die Hand: Strich verwerfen, Stift uebernimmt */
+   else{if(!palmC&&(performance.now()-palmT<400||palmMv()<14))palmC={id:e.pointerId,ev:e,x:e.clientX,y:e.clientY,f0:(pts.get(drawId)||[0,0]).slice()};return}}}
+ if(!pts.size){palmT=performance.now();palmP=rel(e);drawW=Math.max(e.width||0,e.height||0)}closePops();view.setPointerCapture(e.pointerId);if(e.pointerType==='touch'&&(CFG.touch==='never'||(CFG.touch!=='always'&&penSeen)))return gDown(e);pts.set(e.pointerId,rel(e));if(e.pointerType==='pen')penSeen=true;
  if(pts.size>=2){clearTimeout(holdT);if(mode==='draw')cancel();if(mode==='sel')draft=null;if(xf)xf.d=null;if(!gest)gest={t:performance.now(),n:0,moved:false};gest.n=Math.max(gest.n,pts.size);mode='pinch';pinchStart();draw();return}
  gest=null;
  if(e.button===1||e.button===2||space||tool==='hand'){mode='pan';pin={x:e.clientX,y:e.clientY,ox,oy};return}
@@ -1177,7 +1183,10 @@ let palmT=0,palmP=null;const palmMv=()=>{const q=pts.get(drawId);return q&&palmP
  if(mode==='draw'&&tool==='brush'&&CFG.hold){hold0=[e.clientX,e.clientY];clearTimeout(holdT);holdT=setTimeout(()=>requestAnimationFrame(()=>setTimeout(()=>{if(act&&hold0&&mode==='draw'){cancel();pickAt(x,y);toast('Farbe aufgenommen');mode=null}},0)),550)}};
 view.onpointerleave=()=>{hov=null;drawCursor()};
 let gdrag=-1;
-view.onpointermove=e=>{if(gp.has(e.pointerId))return gMove(e);if(e.pointerType!=='touch'){hov=doc(e);drawCursor()}if(!pts.has(e.pointerId))return;pts.set(e.pointerId,rel(e));
+view.onpointermove=e=>{if(palmC&&e.pointerId===palmC.id){if(mode==='draw'&&Math.hypot(e.clientX-palmC.x,e.clientY-palmC.y)>12){const c=palmC,q=pts.get(drawId)||c.f0,fm=Math.hypot(q[0]-c.f0[0],q[1]-c.f0[1])>10,cm=Math.hypot(e.clientX-c.x,e.clientY-c.y);if(!fm&&cm<30)return;palmC=null;
+  if(fm&&palmMv()<40){palmBy=true;try{view.onpointerdown(c.ev)}finally{palmBy=false}}/* beide bewegen sich: Zoomen */
+  else if(!fm){const old=drawId;cancel();mode=null;pts.delete(old);palmBy=true;try{view.onpointerdown(c.ev)}finally{palmBy=false}}/* erste Beruehrung liegt still = Hand, die neue ist der Stift */
+  else return}else return}if(gp.has(e.pointerId))return gMove(e);if(e.pointerType!=='touch'){hov=doc(e);drawCursor()}if(!pts.has(e.pointerId))return;pts.set(e.pointerId,rel(e));
  if(mode==='gp'){VP[gdrag]=doc(e);draw();return}
  if(mode==='draw'&&e.pointerId===drawId){if(hold0&&Math.hypot(e.clientX-hold0[0],e.clientY-hold0[1])>6){clearTimeout(holdT);hold0=null}
   for(const c of (e.getCoalescedEvents?e.getCoalescedEvents():[e])){const[x,y]=doc(c);move(x,y,pr(c))}}
@@ -1185,14 +1194,14 @@ view.onpointermove=e=>{if(gp.has(e.pointerId))return gMove(e);if(e.pointerType!=
  else if(mode==='xf')xfMove(e);
  else if(mode==='pinch'&&pts.size>=2)pinchMove(pts,pin,gest);
  else if(mode==='pan'){ox=pin.ox+e.clientX-pin.x;oy=pin.oy+e.clientY-pin.y;draw()}};
-view.onpointerup=view.onpointercancel=e=>{if(gp.has(e.pointerId))return gUp(e);if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
+view.onpointerup=view.onpointercancel=e=>{if(palmC&&e.pointerId===palmC.id){palmC=null;return}if(gp.has(e.pointerId))return gUp(e);if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
  if(mode==='draw'&&e.pointerId===drawId){clearTimeout(holdT);end();mode=null}
  else if(mode==='sel'){selUp();mode=null}else if(mode==='gp')mode=null;else if(mode==='xf'){if(xf)xf.d=null;mode=null}
  if(!pts.size){if(gest&&!gest.moved&&performance.now()-gest.t<350){gAct(gest.n)}gest=null;mode=null}
  else if(mode==='pinch'&&pts.size===1)mode='wait'};
 view.oncontextmenu=e=>e.preventDefault();
 view.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=rel(e),p=toDoc(x,y);if(e.shiftKey)rot+=e.deltaY*.003;else{sc=zc(sc*Math.exp(-e.deltaY*.0015));toast(Math.round(sc*100)+' %')}place(p[0],p[1],x,y);draw();drawCursor()},{passive:false});
-view.ondblclick=()=>{fit();draw()};
+let lastPT='mouse';view.addEventListener('pointerdown',e=>{lastPT=e.pointerType},true);view.ondblclick=()=>{if(lastPT!=='mouse')return;fit();draw()};
 const KEYS={b:'brush',e:'eraser',s:'smudge',g:'fill',i:'picker',l:'lasso',h:'hand',w:'wand'};
 addEventListener('keydown',e=>{const tg=e.target.tagName;if(tg==='TEXTAREA'||(tg==='INPUT'&&e.target.type==='text'))return;const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
  if(m&&k==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo()}else if(m&&k==='y'){e.preventDefault();doRedo()}
@@ -1504,7 +1513,7 @@ $('#gbtn').onclick=gallery;$('#gback').onclick=hideGal;
 
 // ---------- Start ----------
 loadTS();hl();pals();$('#hex').value=color;
-new ResizeObserver(()=>{fit();resize()}).observe(view);
+let lastVS=null;new ResizeObserver(()=>{const r=view.getBoundingClientRect();if(!lastVS||!r.width||!lastVS[0])fit();else{ox+=(r.width-lastVS[0])/2;oy+=(r.height-lastVS[1])/2}lastVS=[r.width,r.height];resize();draw()}).observe(view);
 (async()=>{let all=[];try{all=(await dbAll())||[]}catch(e){}let last=null;try{last=localStorage.getItem('snookie-last')}catch(e){}
  let o=all.find(d=>d.id===last)||all.sort((a,b)=>b.t-a.t)[0];
  if(!o){let old=null;try{old=JSON.parse(localStorage.getItem('snookie-doc'))}catch(e){}
